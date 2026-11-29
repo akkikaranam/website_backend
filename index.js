@@ -191,6 +191,44 @@ const validateInsight = (insight) => {
 
 const port = process.env.PORT || 3001;
 
+const articleSchema = Joi.object({
+  title: Joi.string().trim().min(3).max(120).required(),
+  description: Joi.string().trim().min(10).max(1000).required(),
+});
+
+app.put("/api/swiftmesh/:id", (req, res) => {
+  const article = insights.find(
+    (item) => item._id === Number(req.params.id)
+  );
+
+  if (!article) {
+    return res.status(404).json({ message: "Article not found." });
+  }
+  const { error, value } = articleSchema.validate(req.body);
+
+  if (error) {
+    return res.status(400).json({
+      message: error.details[0].message,
+    });
+  }
+
+  article.title = value.title;
+  article.description = value.description;
+  res.status(200).json(article);
+});
+
+app.delete("/api/swiftmesh/:id", (req, res) => {
+  const index = insights.findIndex(
+    (item) => item._id === Number(req.params.id)
+  );
+
+  if (index === -1) {
+    return res.status(404).json({ message: "Article not found." });
+  }
+  const [deleted] = insights.splice(index, 1);
+  res.status(200).json(deleted);
+});
+
 app.listen(port, () => {
   console.log("Server is running");
 });
