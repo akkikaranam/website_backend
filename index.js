@@ -264,8 +264,17 @@ app.put("/api/swiftmesh/:id", upload.single("image"), (req, res) => {
 });
 
 app.delete("/api/swiftmesh/:id", (req, res) => {
+  const schema = Joi.number().integer().positive().required();
+  const { error, value } = schema.validate(req.params.id);
+
+  if (error) {
+    return res.status(400).json({
+      message: "Article ID must be a positive whole number.",
+    });
+  }
+
   const index = insights.findIndex(
-    (item) => item._id === Number(req.params.id)
+    (item) => item._id === value
   );
 
   if (index === -1) {
