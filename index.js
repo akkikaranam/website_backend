@@ -3,6 +3,8 @@ const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
 const Joi = require("joi");
+const fs = require("fs");
+const { randomUUID } = require("crypto");
 
 const app = express();
 
@@ -10,17 +12,44 @@ app.use(express.static(path.join(__dirname, "public")));
 app.use(express.json());
 app.use(cors());
 
+const imageFolder = path.join(__dirname, "public", "images");
+
+fs.mkdirSync(imageFolder, { recursive: true });
+const imageTypes = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, "./public/images/");
+    cb(null, imageFolder);
   },
 
   filename: (req, file, cb) => {
-    cb(null, file.originalname);
+    cb(null, randomUUID() + imageTypes[file.mimetype]);
   },
 });
 
-const upload = multer({ storage: storage });
+const upload = multer({
+  storage: storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+  fileFilter: (req, file, cb) => {
+    if (imageTypes[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error("Choose a JPG, PNG, or WebP image."));
+    }
+  },
+});
+
+const removeUpload = (req) => {
+  if (req.file) {
+    fs.unlink(req.file.path, () => {});
+  }
+};
 
 const insights = [
   {
@@ -139,23 +168,32 @@ app.get("/api/swiftmesh", (req, res) => {
   res.send(insights);
 });
 
-app.post("/api/swiftmesh", (req, res) => {
+app.post("/api/swiftmesh", upload.single("image"), (req, res) => {
   const result = validateInsight(req.body);
 
   if (result.error) {
+    removeUpload(req);
+
     res.status(400).send({
       message: result.error.details[0].message,
     });
     return;
   }
 
+  if (!req.file) {
+    res.status(400).send({
+      message: "Please choose an image.",
+    });
+    return;
+  }
+
   const insight = {
-    _id: insights.length + 1,
+    _id: Math.max(0, ...insights.map((item) => item._id)) + 1,
     title: result.value.title,
     author: result.value.author,
     category: result.value.category,
     description: result.value.description,
-    img_name: "images/holoscreens.jpg",
+    img_name: `images/${req.file.filename}`,
     date: new Date().toLocaleDateString(),
     read_time: "3 min read",
     article_url: "#",
@@ -196,17 +234,20 @@ const articleSchema = Joi.object({
   description: Joi.string().trim().min(10).max(1000).required(),
 });
 
-app.put("/api/swiftmesh/:id", (req, res) => {
+app.put("/api/swiftmesh/:id", upload.single("image"), (req, res) => {
   const article = insights.find(
     (item) => item._id === Number(req.params.id)
   );
 
   if (!article) {
+    removeUpload(req);
     return res.status(404).json({ message: "Article not found." });
   }
   const { error, value } = articleSchema.validate(req.body);
 
   if (error) {
+    removeUpload(req);
+
     return res.status(400).json({
       message: error.details[0].message,
     });
@@ -214,6 +255,11 @@ app.put("/api/swiftmesh/:id", (req, res) => {
 
   article.title = value.title;
   article.description = value.description;
+
+  if (req.file) {
+    article.img_name = `images/${req.file.filename}`;
+  }
+
   res.status(200).json(article);
 });
 
@@ -227,6 +273,14 @@ app.delete("/api/swiftmesh/:id", (req, res) => {
   }
   const [deleted] = insights.splice(index, 1);
   res.status(200).json(deleted);
+});
+
+app.use((error, req, res, next) => {
+  res.status(400).json({
+    message: error.code === "LIMIT_FILE_SIZE"
+      ? "Your image must be 5 MB or smaller."
+      : error.message,
+  });
 });
 
 app.listen(port, () => {
