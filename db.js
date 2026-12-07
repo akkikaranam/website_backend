@@ -1,25 +1,62 @@
 const mongoose = require("mongoose");
 
-//testdb is name of database, it will automatically make it
-mongoose
-  .connect(process.env.MONGODB_URL)
-  .then(() => console.log("Connected to mongodb..."))
-  .catch((err) => console.error("could not connect ot mongodb...", err));
+const insightSchema = new mongoose.Schema({
+  title: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 3,
+    maxlength: 120,
+  },
 
-const schema = new mongoose.Schema({
-  name: String,
+  author: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 2,
+    maxlength: 80,
+  },
+
+  category: {
+    type: String,
+    required: true,
+    enum: [
+      "AI Solutions",
+      "Cloud Native",
+      "Cybersecurity",
+      "Engineering",
+      "Talent Strategy",
+      "Digital Delivery",
+    ],
+  },
+
+  description: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 10,
+    maxlength: 2000,
+  },
+
+  img_name: {
+    type: String,
+    required: true,
+  },
+
+  date: {
+    type: String,
+    default: () => new Date().toLocaleDateString("en-US"),
+  },
+
+  read_time: {
+    type: String,
+    default: "3 min read",
+  },
+
+  article_url: {
+    type: String,
+    default: "#",
+  },
 });
 
-async function createMessage() {
-  const result = await message.save();
-  console.log(result);
-}
-
-//this creates a Message class in our app
-const Message = mongoose.model("Message", schema);
-const message = new Message({
-  name: "Hello World",
-});
-
-createMessage();
-
+module.exports = mongoose.model("Insight", insightSchema);
